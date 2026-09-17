@@ -78,6 +78,38 @@ describe("set_bound_variable schema", () => {
     ).toBe(true);
   });
 
+  test("accepts a text field (fontFamily)", () => {
+    expect(
+      setBoundVariableInput.safeParse({
+        nodeId: "3:2",
+        variableId: "VariableID:1:2",
+        field: "fontFamily",
+      }).success
+    ).toBe(true);
+  });
+
+  test("accepts all 8 text fields", () => {
+    const textFields = [
+      "fontFamily",
+      "fontSize",
+      "fontStyle",
+      "fontWeight",
+      "letterSpacing",
+      "lineHeight",
+      "paragraphSpacing",
+      "paragraphIndent",
+    ];
+    for (const field of textFields) {
+      expect(
+        setBoundVariableInput.safeParse({
+          nodeId: "3:2",
+          variableId: "VariableID:1:2",
+          field,
+        }).success
+      ).toBe(true);
+    }
+  });
+
   test("rejects an unsupported field", () => {
     expect(
       setBoundVariableInput.safeParse({

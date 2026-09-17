@@ -414,10 +414,19 @@ export const setBoundVariableInput = z.object({
       "opacity",
       "strokeWeight",
       "visible",
+      "fontFamily",
+      "fontSize",
+      "fontStyle",
+      "fontWeight",
+      "letterSpacing",
+      "lineHeight",
+      "paragraphSpacing",
+      "paragraphIndent",
     ])
     .describe(
-      "Node field to bind. 'fill' binds the colour variable to the node's first fill; " +
-        "every other value is a Figma VariableBindableNodeField."
+      "Node field to bind. 'fill' binds a colour variable to the node's first fill; " +
+        "fontFamily/fontSize/fontStyle/fontWeight/letterSpacing/lineHeight/paragraphSpacing/paragraphIndent " +
+        "bind to TEXT nodes only; all other values are Figma VariableBindableNodeField."
     ),
   fileKey: fileKeyField,
 });
