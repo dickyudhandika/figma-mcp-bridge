@@ -12,6 +12,9 @@ import {
   createVariableCollectionInput,
   createVariablesInput,
   setBoundVariableInput,
+  updateVariableValuesInput,
+  deleteVariablesInput,
+  deleteVariableCollectionInput,
   importHtmlLayersInput,
   createShapeShape,
   createTextShape,
@@ -369,6 +372,48 @@ export function registerTools(server: McpServer, node: Node, port: number): void
       const { nodeId, fileKey, ...params } = parsed.data;
       return renderResponse(() =>
         node.sendWithParams("set_bound_variable", [nodeId], params, fileKey)
+      );
+    }
+  );
+
+  server.tool(
+    "update_variable_values",
+    "Update the values of existing variables in one batch. Pass updates as [{variableId, value}]: COLOR takes a hex string like '#1A5EFF', FLOAT a number, STRING a string, BOOLEAN a boolean. Updates each variable's collection default mode. When multiple files are connected, specify fileKey.",
+    updateVariableValuesInput.shape,
+    async (args): Promise<ToolResult> => {
+      const parsed = parseToolInput(toolInputSchemas.update_variable_values, args);
+      if (!parsed.success) return parsed.error;
+      const { fileKey, ...params } = parsed.data;
+      return renderResponse(() =>
+        node.sendWithParams("update_variable_values", undefined, params, fileKey)
+      );
+    }
+  );
+
+  server.tool(
+    "delete_variables",
+    "Delete variables by ID (batch). Returns per-variable results, so an unknown ID reports an error instead of aborting the batch. Deleting a variable that is still bound to a node is allowed: Figma removes it and the consuming nodes keep their last resolved value, so nothing changes visually. When multiple files are connected, specify fileKey.",
+    deleteVariablesInput.shape,
+    async (args): Promise<ToolResult> => {
+      const parsed = parseToolInput(toolInputSchemas.delete_variables, args);
+      if (!parsed.success) return parsed.error;
+      const { fileKey, ...params } = parsed.data;
+      return renderResponse(() =>
+        node.sendWithParams("delete_variables", undefined, params, fileKey)
+      );
+    }
+  );
+
+  server.tool(
+    "delete_variable_collection",
+    "Delete a variable collection and ALL of its variables in one call. Irreversible. When multiple files are connected, specify fileKey.",
+    deleteVariableCollectionInput.shape,
+    async (args): Promise<ToolResult> => {
+      const parsed = parseToolInput(toolInputSchemas.delete_variable_collection, args);
+      if (!parsed.success) return parsed.error;
+      const { fileKey, ...params } = parsed.data;
+      return renderResponse(() =>
+        node.sendWithParams("delete_variable_collection", undefined, params, fileKey)
       );
     }
   );
