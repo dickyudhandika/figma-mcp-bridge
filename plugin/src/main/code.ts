@@ -1204,6 +1204,79 @@ const handleRequest = async (request: ServerRequest): Promise<PluginResponse> =>
           },
         };
       }
+      case "create_variables": {
+        const params = request.params ?? {};
+        const collectionId = typeof params.collectionId === "string" ? params.collectionId : "";
+        if (!collectionId) {
+          throw new Error("collectionId is required for create_variables");
+        }
+
+        const inputs = Array.isArray(params.variables) ? params.variables : [];
+        if (inputs.length === 0) {
+          throw new Error("variables must be a non-empty array");
+        }
+
+        // Under `documentAccess: "dynamic-page"` createVariable requires the
+        // collection OBJECT — passing the ID string throws.
+        const collections = await figma.variables.getLocalVariableCollectionsAsync();
+        const collection = collections.find((entry) => entry.id === collectionId);
+        if (!collection) {
+          throw new Error(`Variable collection not found: ${collectionId}`);
+        }
+
+        const modeId = collection.defaultModeId;
+
+        // Validate EVERYTHING before creating anything — a mid-batch throw would
+        // leave earlier variables already created with no rollback available.
+        const validated = inputs.map((rawInput) => {
+          const input = rawInput as {
+            name?: unknown;
+            resolvedType?: unknown;
+            value?: unknown;
+            description?: unknown;
+          };
+          if (typeof input.name !== "string" || input.name.trim() === "") {
+            throw new Error(`every variable needs a non-empty name, got: ${String(input.name)}`);
+          }
+          const resolvedType = input.resolvedType as VariableResolvedType;
+          if (
+            resolvedType !== "BOOLEAN" &&
+            resolvedType !== "COLOR" &&
+            resolvedType !== "FLOAT" &&
+            resolvedType !== "STRING"
+          ) {
+            throw new Error(`Unsupported resolvedType: ${String(input.resolvedType)}`);
+          }
+          // Throws on a wrong-typed value without mutating the document.
+          toVariableValue(resolvedType, input.value);
+          return input;
+        });
+
+        const created = validated.map((input) => {
+          const resolvedType = input.resolvedType as VariableResolvedType;
+          const variable = figma.variables.createVariable(
+            input.name as string,
+            collection,
+            resolvedType as VariableResolvedDataType
+          );
+          variable.setValueForMode(modeId, toVariableValue(resolvedType, input.value));
+          if (typeof input.description === "string") {
+            variable.description = input.description;
+          }
+
+          return {
+            variableId: variable.id,
+            name: variable.name,
+            resolvedType: variable.resolvedType,
+          };
+        });
+
+        return {
+          type: request.type,
+          requestId: request.requestId,
+          data: { collectionId, modeId, created },
+        };
+      }
       case "create_frame": {
         const params = request.params ?? {};
         const frame = figma.createFrame();
