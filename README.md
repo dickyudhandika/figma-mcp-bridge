@@ -103,6 +103,9 @@ If you want to know more about how it works, read the [How it works](#how-it-wor
 | `set_selection`                | Set the page selection to a list of node IDs (works in Dev Mode)                       |
 | `scroll_and_zoom_into_view`    | Frame the viewport around the given nodes (works in Dev Mode)                          |
 | `delete_nodes`                 | Delete nodes with explicit confirmation                                                |
+| `create_variable_collection`   | Create a local variable collection (design tokens); returns its default mode ID        |
+| `create_variables`             | Create design-token variables in a collection (batch, hex for COLOR)                   |
+| `set_bound_variable`           | Bind a variable to a node field (`fill`, `cornerRadius`, `padding*`, `opacity`, …)     |
 
 All tools accept an optional `fileKey` parameter when multiple Figma files are connected. Use `list_files` to discover connected files and their keys.
 
@@ -121,7 +124,9 @@ All tools accept an optional `fileKey` parameter when multiple Figma files are c
 
 With the current write surface, an agent can build a basic slide deck in a new empty Figma file: create slide frames, style titles and body copy, lay out rectangles/ellipses/lines for cards and dividers, duplicate slide templates, reparent content into the right frame, and adjust common geometry/visual properties — including solid/gradient paints, shadows and blurs, stroke geometry, and auto-layout configuration.
 
-The current version is intentionally limited — no components/instances, no variables/styles authoring, no per-segment text styling, and no vector boolean operations yet.
+The current version is intentionally limited — no components/instances, no paint/text/effect style authoring, no per-segment text styling, and no vector boolean operations yet.
+
+Design-token variables can be authored: create a collection with `create_variable_collection`, add tokens in one batch with `create_variables` (COLOR accepts a hex string), then bind them to nodes with `set_bound_variable`. Multi-mode collections are not supported yet — the collection's default mode is used.
 
 ## Local development
 
