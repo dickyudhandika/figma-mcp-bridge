@@ -1277,6 +1277,79 @@ const handleRequest = async (request: ServerRequest): Promise<PluginResponse> =>
           data: { collectionId, modeId, created },
         };
       }
+      case "set_bound_variable": {
+        const nodeId = request.nodeIds && request.nodeIds[0];
+        if (!nodeId) {
+          throw new Error("nodeIds is required for set_bound_variable");
+        }
+
+        const params = request.params ?? {};
+        const variableId = typeof params.variableId === "string" ? params.variableId : "";
+        if (!variableId) {
+          throw new Error("variableId is required for set_bound_variable");
+        }
+        if (typeof params.field !== "string") {
+          throw new Error("field is required for set_bound_variable");
+        }
+        const field = params.field;
+
+        // Under `documentAccess: "dynamic-page"` the variable OBJECT is required;
+        // setBoundVariable(field, variableIdString) throws.
+        const variable = await figma.variables.getVariableByIdAsync(variableId);
+        if (!variable) {
+          throw new Error(`Variable not found: ${variableId}`);
+        }
+
+        const node = await getSceneNodeById(nodeId);
+
+        if (field === "fill") {
+          if (!("fills" in node)) {
+            throw new Error(`Node does not support fills: ${node.id}`);
+          }
+          const geometry = node as SceneNode & GeometryMixin;
+          const existing = Array.isArray(geometry.fills) ? geometry.fills : [];
+          const first = existing[0];
+          const base: SolidPaint =
+            first && first.type === "SOLID"
+              ? first
+              : { type: "SOLID", color: { r: 0, g: 0, b: 0 } };
+          const bound = figma.variables.setBoundVariableForPaint(base, "color", variable);
+          geometry.fills = [bound, ...existing.slice(1)];
+        } else {
+          // `setBoundVariable` lives on SceneNodeMixin; a node without it (e.g. a
+          // SLICE) cannot take a binding. Narrow through a cast rather than an
+          // `in` check — `in` narrows the union branch to `never` here.
+          const bindable = node as SceneNode & {
+            setBoundVariable: (field: string, variable: Variable | null) => void;
+          };
+          if (typeof bindable.setBoundVariable !== "function") {
+            throw new Error(`Node does not support variable binding: ${node.id}`);
+          }
+          bindable.setBoundVariable(field, variable);
+        }
+
+        // Re-read the node so the response proves the binding landed on the
+        // document rather than only in the response body. `boundVariables` is
+        // not part of the node serializer, so it has to be read here.
+        const reread = await figma.getNodeByIdAsync(node.id);
+        const boundVariables =
+          reread && "boundVariables" in reread && reread.boundVariables
+            ? JSON.parse(JSON.stringify(reread.boundVariables))
+            : null;
+
+        return {
+          type: request.type,
+          requestId: request.requestId,
+          data: {
+            nodeId: node.id,
+            nodeName: node.name,
+            variableId: variable.id,
+            variableName: variable.name,
+            field,
+            boundVariables,
+          },
+        };
+      }
       case "create_frame": {
         const params = request.params ?? {};
         const frame = figma.createFrame();
