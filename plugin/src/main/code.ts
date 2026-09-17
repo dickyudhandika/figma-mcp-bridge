@@ -24,6 +24,9 @@ type RequestType =
   | "create_variable_collection"
   | "create_variables"
   | "set_bound_variable"
+  | "update_variable_values"
+  | "delete_variables"
+  | "delete_variable_collection"
   | "create_frame"
   | "create_text"
   | "create_shape"
@@ -1284,19 +1287,17 @@ const handleRequest = async (request: ServerRequest): Promise<PluginResponse> =>
         }
 
         const params = request.params ?? {};
-        const variableId = typeof params.variableId === "string" ? params.variableId : "";
-        if (!variableId) {
-          throw new Error("variableId is required for set_bound_variable");
-        }
+        // Absent variableId = unbind the field (setBoundVariable(field, null)).
+        const variableId = typeof params.variableId === "string" ? params.variableId.trim() : "";
         if (typeof params.field !== "string") {
           throw new Error("field is required for set_bound_variable");
         }
         const field = params.field;
 
         // Under `documentAccess: "dynamic-page"` the variable OBJECT is required;
-        // setBoundVariable(field, variableIdString) throws.
-        const variable = await figma.variables.getVariableByIdAsync(variableId);
-        if (!variable) {
+        // passing an ID string throws. null unbinds.
+        const variable = variableId ? await figma.variables.getVariableByIdAsync(variableId) : null;
+        if (variableId && !variable) {
           throw new Error(`Variable not found: ${variableId}`);
         }
 
@@ -1343,11 +1344,159 @@ const handleRequest = async (request: ServerRequest): Promise<PluginResponse> =>
           data: {
             nodeId: node.id,
             nodeName: node.name,
-            variableId: variable.id,
-            variableName: variable.name,
+            variableId: variable ? variable.id : null,
+            variableName: variable ? variable.name : null,
             field,
+            unbound: !variable,
             boundVariables,
           },
+        };
+      }
+      case "update_variable_values": {
+        const params = request.params ?? {};
+        const inputs = Array.isArray(params.updates) ? params.updates : [];
+        if (inputs.length === 0) {
+          throw new Error("updates must be a non-empty array");
+        }
+
+        // Resolve every variable and validate every value BEFORE any mutation —
+        // same atomic discipline as create_variables. A bad ID or wrong-typed
+        // value must throw before a single variable is written.
+        const resolved = await Promise.all(
+          inputs.map(async (rawInput) => {
+            const input = rawInput as { variableId?: unknown; value?: unknown };
+            if (typeof input.variableId !== "string" || input.variableId.trim() === "") {
+              throw new Error("every update needs a non-empty variableId");
+            }
+            const variable = await figma.variables.getVariableByIdAsync(input.variableId);
+            if (!variable) {
+              throw new Error(`Variable not found: ${input.variableId}`);
+            }
+            const resolvedType = variable.resolvedType as VariableResolvedType;
+            // Throws on a wrong-typed value without mutating the document.
+            toVariableValue(resolvedType, input.value);
+            return { variable, resolvedType, value: input.value };
+          })
+        );
+
+        const updated = [];
+        for (const entry of resolved) {
+          const collection = await figma.variables.getVariableCollectionByIdAsync(
+            entry.variable.variableCollectionId
+          );
+          if (!collection) {
+            throw new Error(
+              `Variable collection not found: ${entry.variable.variableCollectionId}`
+            );
+          }
+          entry.variable.setValueForMode(
+            collection.defaultModeId,
+            toVariableValue(entry.resolvedType, entry.value)
+          );
+          updated.push({
+            variableId: entry.variable.id,
+            name: entry.variable.name,
+            resolvedType: entry.variable.resolvedType,
+          });
+        }
+
+        return {
+          type: request.type,
+          requestId: request.requestId,
+          data: { updated },
+        };
+      }
+      case "delete_variables": {
+        const params = request.params ?? {};
+        const variableIds = Array.isArray(params.variableIds) ? params.variableIds : [];
+        if (variableIds.length === 0) {
+          throw new Error("variableIds must be a non-empty array");
+        }
+
+        // Per-variable results, each verified against the document. Two traps
+        // this guards against, both observed live:
+        //  1. `getVariableByIdAsync` hands back a truthy handle for a variable
+        //     that was already removed — earlier in this batch, or in an earlier
+        //     call — so a bare `if (!variable) not found` reports a no-op as
+        //     success on a repeat delete.
+        //  2. remove() does NOT throw on a still-bound variable: Figma removes
+        //     it and the consuming nodes keep their last resolved literal value,
+        //     so no unbinding pass is needed.
+        // The collection's own `variableIds` list is the authoritative document
+        // state (get_variable_defs reads the same source), so both the
+        // existence check and the post-remove verification use it.
+        const deleted: string[] = [];
+        const errors: Array<{ variableId: string; error: string }> = [];
+        const staleHandles: string[] = [];
+        for (const rawId of variableIds) {
+          const id = typeof rawId === "string" ? rawId : "";
+          if (!id) {
+            errors.push({ variableId: String(rawId), error: "variableId must be a string" });
+            continue;
+          }
+          try {
+            const variable = await figma.variables.getVariableByIdAsync(id);
+            // Capture before remove(): the handle is unusable afterwards.
+            const collectionId = variable ? variable.variableCollectionId : null;
+            const collection = collectionId
+              ? await figma.variables.getVariableCollectionByIdAsync(collectionId)
+              : null;
+
+            // Existence is decided by the collection's membership list, not by
+            // the handle.
+            if (!variable || !collection || !collection.variableIds.includes(id)) {
+              if (variable) {
+                staleHandles.push(id);
+              }
+              errors.push({ variableId: id, error: "variable not found" });
+              continue;
+            }
+
+            variable.remove();
+
+            const after = await figma.variables.getVariableCollectionByIdAsync(collectionId!);
+            if (after && after.variableIds.includes(id)) {
+              errors.push({
+                variableId: id,
+                error: "variable is still listed in its collection after remove()",
+              });
+              continue;
+            }
+            deleted.push(id);
+          } catch (error) {
+            errors.push({
+              variableId: id,
+              error: error instanceof Error ? error.message : String(error),
+            });
+          }
+        }
+
+        return {
+          type: request.type,
+          requestId: request.requestId,
+          data: { deleted, errors, staleHandles },
+        };
+      }
+      case "delete_variable_collection": {
+        const params = request.params ?? {};
+        const collectionId = typeof params.collectionId === "string" ? params.collectionId : "";
+        if (!collectionId) {
+          throw new Error("collectionId is required for delete_variable_collection");
+        }
+
+        const collection = await figma.variables.getVariableCollectionByIdAsync(collectionId);
+        if (!collection) {
+          throw new Error(`Variable collection not found: ${collectionId}`);
+        }
+
+        const name = collection.name;
+        // Native call removes the collection AND all of its variables.
+        collection.remove();
+
+        return {
+          type: request.type,
+          requestId: request.requestId,
+          data: { collectionId, collectionName: name, deleted: true },
         };
       }
       case "create_frame": {
