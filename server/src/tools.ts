@@ -364,7 +364,7 @@ export function registerTools(server: McpServer, node: Node, port: number): void
 
   server.tool(
     "set_bound_variable",
-    "Bind a variable to a node field, so the node resolves its value from the variable. Use field 'fill' to bind a colour variable to the node's first fill; other fields (cornerRadius, padding*, itemSpacing, width, height, opacity, strokeWeight, visible) bind numeric or boolean variables. When multiple files are connected, specify fileKey.",
+    "Bind a variable to a node field, so the node resolves its value from the variable. Use field 'fill' to bind a colour variable to the node's first fill; fields cornerRadius/padding*/itemSpacing/width/height/opacity/strokeWeight/visible bind numeric or boolean variables on any node; fields fontFamily/fontSize/fontStyle/fontWeight/letterSpacing/lineHeight/paragraphSpacing/paragraphIndent bind to TEXT nodes only. When multiple files are connected, specify fileKey.",
     setBoundVariableInput.shape,
     async (args): Promise<ToolResult> => {
       const parsed = parseToolInput(toolInputSchemas.set_bound_variable, args);
