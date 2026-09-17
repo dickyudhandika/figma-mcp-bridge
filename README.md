@@ -62,50 +62,53 @@ If you want to know more about how it works, read the [How it works](#how-it-wor
 
 ## Available Tools
 
-| Tool                           | Description                                                                            |
-| ------------------------------ | -------------------------------------------------------------------------------------- |
-| `list_files`                   | List all connected Figma files (supports multi-file workflows)                         |
-| `get_document`                 | Get the current Figma page document tree                                               |
-| `get_selection`                | Get the currently selected nodes in Figma                                              |
-| `get_node`                     | Get a specific Figma node by ID (colon format, e.g. `4029:12345`)                      |
-| `get_styles`                   | Get all local paint, text, effect, and grid styles                                     |
-| `get_metadata`                 | Get file name, pages, and current page info                                            |
-| `get_design_context`           | Get a depth-limited tree optimized for understanding design context                    |
-| `get_variable_defs`            | Get all variable collections, modes, and values (design tokens)                        |
-| `get_screenshot`               | Export nodes as PNG/SVG/JPG/PDF (base64-encoded)                                       |
-| `save_screenshots`             | Export and save screenshots directly to the local filesystem                           |
-| `get_motion_styles`            | List all available animation presets (beta)                                            |
-| `get_node_motion`              | Read a node's current animation styles and properties (beta)                           |
-| `apply_animation_style`        | Apply a preset animation style to a node (beta)                                        |
-| `remove_animation_style`       | Remove an applied animation style from a node (beta)                                   |
-| `apply_manual_keyframe_track`  | Apply a manual keyframe track to a node property (beta)                                |
-| `remove_manual_keyframe_track` | Remove a manual keyframe track from a node property (beta)                             |
-| `set_timeline_duration`        | Set the duration of a timeline in seconds (beta)                                       |
-| `set_node_visibility`          | Show or hide specific nodes                                                            |
-| `set_text_content`             | Replace the contents of a text node                                                    |
-| `set_text_properties`          | Patch font, size, alignment, auto-resize, color, and bounds on a text node             |
-| `set_node_properties`          | Patch common node properties: name, position, size, visibility, opacity, corner radius |
-| `set_solid_fill`               | Replace a node's fill or stroke with a single solid paint                              |
-| `set_gradient_fill`            | Replace a node's fill or stroke with a linear/radial/angular/diamond gradient          |
-| `set_effects`                  | Replace a node's effects list (drop/inner shadows, layer/background blurs)             |
-| `set_stroke_properties`        | Patch stroke weight, align, dash pattern, cap, and join                                |
-| `set_auto_layout`              | Configure auto-layout direction, padding, gap, alignment, sizing, and wrap             |
-| `create_page`                  | Create a new page in the document, optionally switching to it                          |
-| `create_frame`                 | Create a new frame, optionally under a parent                                          |
-| `create_text`                  | Create a new text node                                                                 |
-| `create_shape`                 | Create a rectangle, ellipse, or line                                                   |
-| `create_image`                 | Create an image-backed rectangle from a local path, URL, or data URI                   |
-| `import_html_layers`           | Bulk-import an html-figma layer tree (JSON) as frames, text, rectangles, and vectors   |
-| `duplicate_nodes`              | Duplicate nodes in place                                                               |
-| `reparent_nodes`               | Move nodes into another parent                                                         |
-| `group_nodes`                  | Wrap a list of nodes (sharing a parent) in a new group                                 |
-| `ungroup_node`                 | Ungroup a group or frame — children move up to its parent                              |
-| `set_selection`                | Set the page selection to a list of node IDs (works in Dev Mode)                       |
-| `scroll_and_zoom_into_view`    | Frame the viewport around the given nodes (works in Dev Mode)                          |
-| `delete_nodes`                 | Delete nodes with explicit confirmation                                                |
-| `create_variable_collection`   | Create a local variable collection (design tokens); returns its default mode ID        |
-| `create_variables`             | Create design-token variables in a collection (batch, hex for COLOR)                   |
-| `set_bound_variable`           | Bind a variable to a node field (`fill`, `cornerRadius`, `padding*`, `opacity`, …)     |
+| Tool                           | Description                                                                                                     |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------------- |
+| `list_files`                   | List all connected Figma files (supports multi-file workflows)                                                  |
+| `get_document`                 | Get the current Figma page document tree                                                                        |
+| `get_selection`                | Get the currently selected nodes in Figma                                                                       |
+| `get_node`                     | Get a specific Figma node by ID (colon format, e.g. `4029:12345`)                                               |
+| `get_styles`                   | Get all local paint, text, effect, and grid styles                                                              |
+| `get_metadata`                 | Get file name, pages, and current page info                                                                     |
+| `get_design_context`           | Get a depth-limited tree optimized for understanding design context                                             |
+| `get_variable_defs`            | Get all variable collections, modes, and values (design tokens)                                                 |
+| `get_screenshot`               | Export nodes as PNG/SVG/JPG/PDF (base64-encoded)                                                                |
+| `save_screenshots`             | Export and save screenshots directly to the local filesystem                                                    |
+| `get_motion_styles`            | List all available animation presets (beta)                                                                     |
+| `get_node_motion`              | Read a node's current animation styles and properties (beta)                                                    |
+| `apply_animation_style`        | Apply a preset animation style to a node (beta)                                                                 |
+| `remove_animation_style`       | Remove an applied animation style from a node (beta)                                                            |
+| `apply_manual_keyframe_track`  | Apply a manual keyframe track to a node property (beta)                                                         |
+| `remove_manual_keyframe_track` | Remove a manual keyframe track from a node property (beta)                                                      |
+| `set_timeline_duration`        | Set the duration of a timeline in seconds (beta)                                                                |
+| `set_node_visibility`          | Show or hide specific nodes                                                                                     |
+| `set_text_content`             | Replace the contents of a text node                                                                             |
+| `set_text_properties`          | Patch font, size, alignment, auto-resize, color, and bounds on a text node                                      |
+| `set_node_properties`          | Patch common node properties: name, position, size, visibility, opacity, corner radius                          |
+| `set_solid_fill`               | Replace a node's fill or stroke with a single solid paint                                                       |
+| `set_gradient_fill`            | Replace a node's fill or stroke with a linear/radial/angular/diamond gradient                                   |
+| `set_effects`                  | Replace a node's effects list (drop/inner shadows, layer/background blurs)                                      |
+| `set_stroke_properties`        | Patch stroke weight, align, dash pattern, cap, and join                                                         |
+| `set_auto_layout`              | Configure auto-layout direction, padding, gap, alignment, sizing, and wrap                                      |
+| `create_page`                  | Create a new page in the document, optionally switching to it                                                   |
+| `create_frame`                 | Create a new frame, optionally under a parent                                                                   |
+| `create_text`                  | Create a new text node                                                                                          |
+| `create_shape`                 | Create a rectangle, ellipse, or line                                                                            |
+| `create_image`                 | Create an image-backed rectangle from a local path, URL, or data URI                                            |
+| `import_html_layers`           | Bulk-import an html-figma layer tree (JSON) as frames, text, rectangles, and vectors                            |
+| `duplicate_nodes`              | Duplicate nodes in place                                                                                        |
+| `reparent_nodes`               | Move nodes into another parent                                                                                  |
+| `group_nodes`                  | Wrap a list of nodes (sharing a parent) in a new group                                                          |
+| `ungroup_node`                 | Ungroup a group or frame — children move up to its parent                                                       |
+| `set_selection`                | Set the page selection to a list of node IDs (works in Dev Mode)                                                |
+| `scroll_and_zoom_into_view`    | Frame the viewport around the given nodes (works in Dev Mode)                                                   |
+| `delete_nodes`                 | Delete nodes with explicit confirmation                                                                         |
+| `create_variable_collection`   | Create a local variable collection (design tokens); returns its default mode ID                                 |
+| `create_variables`             | Create design-token variables in a collection (batch, hex for COLOR)                                            |
+| `set_bound_variable`           | Bind a variable to a node field (`fill`, `cornerRadius`, `padding*`, `opacity`, …); omit `variableId` to unbind |
+| `update_variable_values`       | Update values of existing variables in a batch (hex for COLOR, number for FLOAT)                                |
+| `delete_variables`             | Delete variables by ID (batch, per-variable results; unknown IDs report errors)                                 |
+| `delete_variable_collection`   | Delete a collection and all of its variables in one call                                                        |
 
 All tools accept an optional `fileKey` parameter when multiple Figma files are connected. Use `list_files` to discover connected files and their keys.
 
@@ -127,6 +130,8 @@ With the current write surface, an agent can build a basic slide deck in a new e
 The current version is intentionally limited — no components/instances, no paint/text/effect style authoring, no per-segment text styling, and no vector boolean operations yet.
 
 Design-token variables can be authored: create a collection with `create_variable_collection`, add tokens in one batch with `create_variables` (COLOR accepts a hex string), then bind them to nodes with `set_bound_variable`. Multi-mode collections are not supported yet — the collection's default mode is used.
+
+Tokens can also be maintained after creation: update values with `update_variable_values`, unbind a field by omitting `variableId` in `set_bound_variable`, and clean up with `delete_variables` / `delete_variable_collection`.
 
 ## Local development
 
