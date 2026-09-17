@@ -9,6 +9,9 @@ import {
   createFrameInput,
   createImageInput,
   createPageInput,
+  createVariableCollectionInput,
+  createVariablesInput,
+  setBoundVariableInput,
   importHtmlLayersInput,
   createShapeShape,
   createTextShape,
@@ -325,6 +328,48 @@ export function registerTools(server: McpServer, node: Node, port: number): void
       if (!parsed.success) return parsed.error;
       const { fileKey, ...params } = parsed.data;
       return renderResponse(() => node.sendWithParams("create_page", undefined, params, fileKey));
+    }
+  );
+
+  server.tool(
+    "create_variable_collection",
+    "Create a local variable collection in the Figma document. Returns the collection ID and its default mode ID, which create_variables needs. Note: on the Figma Starter plan a collection supports a single mode. When multiple files are connected, specify fileKey.",
+    createVariableCollectionInput.shape,
+    async (args): Promise<ToolResult> => {
+      const parsed = parseToolInput(toolInputSchemas.create_variable_collection, args);
+      if (!parsed.success) return parsed.error;
+      const { fileKey, ...params } = parsed.data;
+      return renderResponse(() =>
+        node.sendWithParams("create_variable_collection", undefined, params, fileKey)
+      );
+    }
+  );
+
+  server.tool(
+    "create_variables",
+    "Create design-token variables in an existing collection (batch). COLOR values take a hex string like '#1A5EFF'; FLOAT takes a number; STRING a string; BOOLEAN a boolean. Returns the created variable IDs, which set_bound_variable needs. When multiple files are connected, specify fileKey.",
+    createVariablesInput.shape,
+    async (args): Promise<ToolResult> => {
+      const parsed = parseToolInput(toolInputSchemas.create_variables, args);
+      if (!parsed.success) return parsed.error;
+      const { fileKey, ...params } = parsed.data;
+      return renderResponse(() =>
+        node.sendWithParams("create_variables", undefined, params, fileKey)
+      );
+    }
+  );
+
+  server.tool(
+    "set_bound_variable",
+    "Bind a variable to a node field, so the node resolves its value from the variable. Use field 'fill' to bind a colour variable to the node's first fill; other fields (cornerRadius, padding*, itemSpacing, width, height, opacity, strokeWeight, visible) bind numeric or boolean variables. When multiple files are connected, specify fileKey.",
+    setBoundVariableInput.shape,
+    async (args): Promise<ToolResult> => {
+      const parsed = parseToolInput(toolInputSchemas.set_bound_variable, args);
+      if (!parsed.success) return parsed.error;
+      const { nodeId, fileKey, ...params } = parsed.data;
+      return renderResponse(() =>
+        node.sendWithParams("set_bound_variable", [nodeId], params, fileKey)
+      );
     }
   );
 
