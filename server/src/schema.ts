@@ -358,6 +358,65 @@ export const createPageInput = z.object({
   fileKey: fileKeyField,
 });
 
+export const createVariableCollectionInput = z.object({
+  name: z.string().trim().min(1).describe("Name of the new variable collection"),
+  fileKey: fileKeyField,
+});
+
+export const createVariablesInput = z.object({
+  collectionId: z
+    .string()
+    .trim()
+    .min(1)
+    .describe("Target collection ID, from create_variable_collection"),
+  variables: z
+    .array(
+      z.object({
+        name: z.string().trim().min(1).describe("Variable name, e.g. 'color/primary'"),
+        resolvedType: z
+          .enum(["BOOLEAN", "COLOR", "FLOAT", "STRING"])
+          .describe("Figma resolved variable type"),
+        value: z
+          .union([z.string(), z.number(), z.boolean()])
+          .describe("Value for the collection's default mode. COLOR expects a hex string."),
+        description: z.string().optional().describe("Optional variable description"),
+      })
+    )
+    .min(1)
+    .describe("Variables to create in one batch"),
+  fileKey: fileKeyField,
+});
+
+export const setBoundVariableInput = z.object({
+  nodeId: createFigmaNodeIdSchema().describe("The node ID to bind the variable to"),
+  variableId: z.string().trim().min(1).describe("Variable ID, from create_variables"),
+  field: z
+    .enum([
+      "fill",
+      "cornerRadius",
+      "paddingLeft",
+      "paddingRight",
+      "paddingTop",
+      "paddingBottom",
+      "itemSpacing",
+      "counterAxisSpacing",
+      "width",
+      "height",
+      "minWidth",
+      "maxWidth",
+      "minHeight",
+      "maxHeight",
+      "opacity",
+      "strokeWeight",
+      "visible",
+    ])
+    .describe(
+      "Node field to bind. 'fill' binds the colour variable to the node's first fill; " +
+        "every other value is a Figma VariableBindableNodeField."
+    ),
+  fileKey: fileKeyField,
+});
+
 export const createFrameInput = z.object({
   name: z.string().optional().describe("Optional frame name"),
   parentId: createFigmaNodeIdSchema()
@@ -712,6 +771,12 @@ export const toolInputSchemas = {
 
   create_page: createPageInput,
 
+  create_variable_collection: createVariableCollectionInput,
+
+  create_variables: createVariablesInput,
+
+  set_bound_variable: setBoundVariableInput,
+
   create_frame: createFrameInput.refine(
     (value) => value.fillOpacity === undefined || value.fillHex !== undefined,
     "fillHex is required when fillOpacity is provided"
@@ -907,7 +972,7 @@ const rpcInputSchemas = {
  * expected input shape. Typed as Record<ToolName, ...> so adding a schema
  * without a mapper is a compile error.
  */
-const rpcToArgs: Record<
+export const rpcToArgs: Record<
   ToolName,
   (nodeIds?: string[], params?: Record<string, unknown>) => unknown
 > = {
@@ -938,6 +1003,9 @@ const rpcToArgs: Record<
   }),
   set_auto_layout: (nodeIds, params) => ({ ...params, nodeId: nodeIds?.[0] }),
   create_page: (_nodeIds, params) => ({ ...params }),
+  create_variable_collection: (_nodeIds, params) => ({ ...params }),
+  create_variables: (_nodeIds, params) => ({ ...params }),
+  set_bound_variable: (nodeIds, params) => ({ ...params, nodeId: nodeIds?.[0] }),
   create_frame: (_nodeIds, params) => ({ ...params }),
   create_text: (_nodeIds, params) => ({ ...params }),
   create_shape: (_nodeIds, params) => ({ ...params }),
