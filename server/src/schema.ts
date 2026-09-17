@@ -389,7 +389,12 @@ export const createVariablesInput = z.object({
 
 export const setBoundVariableInput = z.object({
   nodeId: createFigmaNodeIdSchema().describe("The node ID to bind the variable to"),
-  variableId: z.string().trim().min(1).describe("Variable ID, from create_variables"),
+  variableId: z
+    .string()
+    .trim()
+    .min(1)
+    .optional()
+    .describe("Variable ID, from create_variables. Omit to UNBIND the field from any variable."),
   field: z
     .enum([
       "fill",
@@ -414,6 +419,38 @@ export const setBoundVariableInput = z.object({
       "Node field to bind. 'fill' binds the colour variable to the node's first fill; " +
         "every other value is a Figma VariableBindableNodeField."
     ),
+  fileKey: fileKeyField,
+});
+
+export const updateVariableValuesInput = z.object({
+  updates: z
+    .array(
+      z.object({
+        variableId: z.string().trim().min(1).describe("Variable ID, from create_variables"),
+        value: z
+          .union([z.string(), z.number(), z.boolean()])
+          .describe("New value for the collection's default mode. COLOR expects a hex string."),
+      })
+    )
+    .min(1)
+    .describe("Variable updates to apply in one batch"),
+  fileKey: fileKeyField,
+});
+
+export const deleteVariablesInput = z.object({
+  variableIds: z
+    .array(z.string().trim().min(1))
+    .min(1)
+    .describe("Variable IDs to delete, from create_variables or get_variable_defs"),
+  fileKey: fileKeyField,
+});
+
+export const deleteVariableCollectionInput = z.object({
+  collectionId: z
+    .string()
+    .trim()
+    .min(1)
+    .describe("Collection ID to delete along with all of its variables"),
   fileKey: fileKeyField,
 });
 
@@ -777,6 +814,12 @@ export const toolInputSchemas = {
 
   set_bound_variable: setBoundVariableInput,
 
+  update_variable_values: updateVariableValuesInput,
+
+  delete_variables: deleteVariablesInput,
+
+  delete_variable_collection: deleteVariableCollectionInput,
+
   create_frame: createFrameInput.refine(
     (value) => value.fillOpacity === undefined || value.fillHex !== undefined,
     "fillHex is required when fillOpacity is provided"
@@ -1006,6 +1049,9 @@ export const rpcToArgs: Record<
   create_variable_collection: (_nodeIds, params) => ({ ...params }),
   create_variables: (_nodeIds, params) => ({ ...params }),
   set_bound_variable: (nodeIds, params) => ({ ...params, nodeId: nodeIds?.[0] }),
+  update_variable_values: (_nodeIds, params) => ({ ...params }),
+  delete_variables: (_nodeIds, params) => ({ ...params }),
+  delete_variable_collection: (_nodeIds, params) => ({ ...params }),
   create_frame: (_nodeIds, params) => ({ ...params }),
   create_text: (_nodeIds, params) => ({ ...params }),
   create_shape: (_nodeIds, params) => ({ ...params }),
