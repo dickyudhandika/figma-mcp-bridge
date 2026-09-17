@@ -1317,6 +1317,23 @@ const handleRequest = async (request: ServerRequest): Promise<PluginResponse> =>
           const bound = figma.variables.setBoundVariableForPaint(base, "color", variable);
           geometry.fills = [bound, ...existing.slice(1)];
         } else {
+          const TEXT_FIELDS = new Set([
+            "fontFamily",
+            "fontSize",
+            "fontStyle",
+            "fontWeight",
+            "letterSpacing",
+            "lineHeight",
+            "paragraphSpacing",
+            "paragraphIndent",
+          ]);
+
+          if (TEXT_FIELDS.has(field) && node.type !== "TEXT") {
+            throw new Error(
+              `Field '${field}' requires a TEXT node, received: ${node.type} (${node.id})`
+            );
+          }
+
           // `setBoundVariable` lives on SceneNodeMixin; a node without it (e.g. a
           // SLICE) cannot take a binding. Narrow through a cast rather than an
           // `in` check — `in` narrows the union branch to `never` here.
