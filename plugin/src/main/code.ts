@@ -1,6 +1,6 @@
 import { serializeNode } from "./serializer";
 import { addLayersToFrame } from "../html-figma/figma";
-import { parseHexColor, toVariableValue } from "./variables";
+import { parseHexColor, toVariableValue, type VariableResolvedType } from "./variables";
 
 type RequestType =
   | "get_document"
@@ -21,6 +21,9 @@ type RequestType =
   | "set_stroke_properties"
   | "set_auto_layout"
   | "create_page"
+  | "create_variable_collection"
+  | "create_variables"
+  | "set_bound_variable"
   | "create_frame"
   | "create_text"
   | "create_shape"
@@ -1177,6 +1180,27 @@ const handleRequest = async (request: ServerRequest): Promise<PluginResponse> =>
             pageName: page.name,
             index: figma.root.children.indexOf(page),
             isCurrentPage: figma.currentPage.id === page.id,
+          },
+        };
+      }
+      case "create_variable_collection": {
+        const params = request.params ?? {};
+        if (typeof params.name !== "string" || params.name.trim() === "") {
+          throw new Error("name is required for create_variable_collection");
+        }
+
+        // `documentAccess: "dynamic-page"` deprecates the synchronous variable
+        // APIs; createVariableCollection itself is not deprecated.
+        const collection = figma.variables.createVariableCollection(params.name);
+
+        return {
+          type: request.type,
+          requestId: request.requestId,
+          data: {
+            collectionId: collection.id,
+            collectionName: collection.name,
+            defaultModeId: collection.defaultModeId,
+            modes: collection.modes.map((mode) => ({ modeId: mode.modeId, name: mode.name })),
           },
         };
       }
