@@ -27,6 +27,7 @@ type RequestType =
   | "update_variable_values"
   | "delete_variables"
   | "delete_variable_collection"
+  | "create_text_style"
   | "create_frame"
   | "create_text"
   | "create_shape"
@@ -1514,6 +1515,130 @@ const handleRequest = async (request: ServerRequest): Promise<PluginResponse> =>
           type: request.type,
           requestId: request.requestId,
           data: { collectionId, collectionName: name, deleted: true },
+        };
+      }
+      case "create_text_style": {
+        const params = request.params ?? {};
+        if (typeof params.name !== "string" || params.name.trim() === "") {
+          throw new Error("name is required for create_text_style");
+        }
+        if (typeof params.fontFamily !== "string" || params.fontFamily.trim() === "") {
+          throw new Error("fontFamily is required for create_text_style");
+        }
+        if (typeof params.fontStyle !== "string" || params.fontStyle.trim() === "") {
+          throw new Error("fontStyle is required for create_text_style");
+        }
+
+        // Resolve every variable BEFORE creating the style, so a rejected call
+        // cannot leave a half-configured text style behind in the document.
+        const bindings = params.variableBindings as Record<string, string> | undefined;
+        const resolved: Array<{ field: VariableBindableTextField; variable: Variable }> = [];
+        if (bindings && typeof bindings === "object") {
+          for (const [field, variableId] of Object.entries(bindings)) {
+            if (typeof variableId !== "string" || variableId.trim() === "") {
+              throw new Error(`variableBindings.${field} must be a non-empty variable ID`);
+            }
+            // Under `documentAccess: "dynamic-page"` the variable OBJECT is
+            // required; passing an ID string throws.
+            const variable = await figma.variables.getVariableByIdAsync(variableId);
+            if (!variable) {
+              throw new Error(`Variable not found: ${variableId}`);
+            }
+            resolved.push({ field: field as VariableBindableTextField, variable });
+          }
+        }
+
+        // Load the font BEFORE creating anything: an unavailable family/style
+        // rejects here, so a failed call cannot leave an orphan style behind.
+        const fontName = await ensureFont(params.fontFamily, params.fontStyle);
+
+        // createTextStyle() returns a style with Figma defaults (Inter Regular 12).
+        const style = figma.createTextStyle();
+        style.name = params.name;
+        style.fontName = fontName;
+
+        if (typeof params.fontSize === "number") {
+          style.fontSize = params.fontSize;
+        }
+
+        const lineHeight = params.lineHeight as { value?: unknown; unit?: unknown } | undefined;
+        if (lineHeight && typeof lineHeight === "object") {
+          if (lineHeight.unit === "AUTO") {
+            style.lineHeight = { unit: "AUTO" };
+          } else if (
+            typeof lineHeight.value === "number" &&
+            (lineHeight.unit === "PIXELS" || lineHeight.unit === "PERCENT")
+          ) {
+            style.lineHeight = { value: lineHeight.value, unit: lineHeight.unit };
+          }
+        }
+
+        const letterSpacing = params.letterSpacing as
+          { value?: unknown; unit?: unknown } | undefined;
+        if (letterSpacing && typeof letterSpacing === "object") {
+          if (
+            typeof letterSpacing.value === "number" &&
+            (letterSpacing.unit === "PIXELS" || letterSpacing.unit === "PERCENT")
+          ) {
+            style.letterSpacing = { value: letterSpacing.value, unit: letterSpacing.unit };
+          }
+        }
+
+        if (
+          params.textDecoration === "NONE" ||
+          params.textDecoration === "UNDERLINE" ||
+          params.textDecoration === "STRIKETHROUGH"
+        ) {
+          style.textDecoration = params.textDecoration;
+        }
+
+        if (
+          params.textCase === "ORIGINAL" ||
+          params.textCase === "UPPER" ||
+          params.textCase === "LOWER" ||
+          params.textCase === "TITLE" ||
+          params.textCase === "SMALL_CAPS" ||
+          params.textCase === "SMALL_CAPS_FORCED"
+        ) {
+          style.textCase = params.textCase;
+        }
+
+        if (typeof params.paragraphSpacing === "number") {
+          style.paragraphSpacing = params.paragraphSpacing;
+        }
+
+        if (typeof params.paragraphIndent === "number") {
+          style.paragraphIndent = params.paragraphIndent;
+        }
+
+        // Optional: bind variables to the style's own properties (lightning bolt).
+        for (const { field, variable } of resolved) {
+          style.setBoundVariable(field, variable);
+        }
+
+        // Re-read the style out of the document, so the response proves the
+        // properties and bindings landed rather than only echoing the request.
+        const reread = await figma.getStyleByIdAsync(style.id);
+        const saved = reread && reread.type === "TEXT" ? (reread as TextStyle) : style;
+
+        return {
+          type: request.type,
+          requestId: request.requestId,
+          data: {
+            id: saved.id,
+            name: saved.name,
+            fontSize: saved.fontSize,
+            fontName: saved.fontName,
+            lineHeight: saved.lineHeight,
+            letterSpacing: saved.letterSpacing,
+            textDecoration: saved.textDecoration,
+            textCase: saved.textCase,
+            paragraphSpacing: saved.paragraphSpacing,
+            paragraphIndent: saved.paragraphIndent,
+            boundVariables: saved.boundVariables
+              ? JSON.parse(JSON.stringify(saved.boundVariables))
+              : null,
+          },
         };
       }
       case "create_frame": {
