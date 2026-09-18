@@ -6,6 +6,7 @@ import {
   updateVariableValuesInput,
   deleteVariablesInput,
   deleteVariableCollectionInput,
+  createTextStyleInput,
   rpcToArgs,
   toolInputSchemas,
 } from "../src/schema";
@@ -229,5 +230,105 @@ describe("tool registration contracts (lifecycle)", () => {
     expect(rpcToArgs.delete_variable_collection(undefined, { collectionId: "c" })).toEqual({
       collectionId: "c",
     });
+  });
+});
+
+describe("create_text_style schema", () => {
+  test("accepts a minimal text style with name + font", () => {
+    expect(
+      createTextStyleInput.safeParse({
+        name: "H1",
+        fontFamily: "Inter",
+        fontStyle: "Bold",
+        fontSize: 56,
+      }).success
+    ).toBe(true);
+  });
+
+  test("accepts a full text style with lineHeight, letterSpacing, and variableBindings", () => {
+    expect(
+      createTextStyleInput.safeParse({
+        name: "Body",
+        fontFamily: "Inter",
+        fontStyle: "Regular",
+        fontSize: 16,
+        lineHeight: { value: 1.5, unit: "PERCENT" },
+        letterSpacing: { value: -0.01, unit: "PERCENT" },
+        textDecoration: "NONE",
+        textCase: "ORIGINAL",
+        paragraphSpacing: 0,
+        paragraphIndent: 0,
+        variableBindings: {
+          fontSize: "VariableID:6:40",
+          lineHeight: "VariableID:6:83",
+        },
+      }).success
+    ).toBe(true);
+  });
+
+  test("accepts lineHeight AUTO", () => {
+    expect(
+      createTextStyleInput.safeParse({
+        name: "Caption",
+        fontFamily: "Inter",
+        fontStyle: "Regular",
+        fontSize: 12,
+        lineHeight: { unit: "AUTO" },
+      }).success
+    ).toBe(true);
+  });
+
+  test("rejects a missing name", () => {
+    expect(
+      createTextStyleInput.safeParse({
+        fontFamily: "Inter",
+        fontStyle: "Regular",
+        fontSize: 16,
+      }).success
+    ).toBe(false);
+  });
+
+  test("rejects a missing fontFamily", () => {
+    expect(
+      createTextStyleInput.safeParse({
+        name: "H1",
+        fontStyle: "Regular",
+        fontSize: 56,
+      }).success
+    ).toBe(false);
+  });
+
+  test("rejects a bare number for lineHeight", () => {
+    expect(
+      createTextStyleInput.safeParse({
+        name: "H1",
+        fontFamily: "Inter",
+        fontStyle: "Regular",
+        fontSize: 56,
+        lineHeight: 1.5,
+      }).success
+    ).toBe(false);
+  });
+
+  test("rejects an invalid textDecoration", () => {
+    expect(
+      createTextStyleInput.safeParse({
+        name: "H1",
+        fontFamily: "Inter",
+        fontStyle: "Regular",
+        fontSize: 56,
+        textDecoration: "WAVY",
+      }).success
+    ).toBe(false);
+  });
+
+  test("create_text_style is in toolInputSchemas", () => {
+    expect("create_text_style" in toolInputSchemas).toBe(true);
+  });
+
+  test("rpcToArgs passthrough for create_text_style", () => {
+    expect(
+      rpcToArgs.create_text_style(undefined, { name: "H1", fontFamily: "Inter", fontStyle: "Bold" })
+    ).toEqual({ name: "H1", fontFamily: "Inter", fontStyle: "Bold" });
   });
 });

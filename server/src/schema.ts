@@ -463,6 +463,69 @@ export const deleteVariableCollectionInput = z.object({
   fileKey: fileKeyField,
 });
 
+/** The 8 text fields a TextStyle can bind variables to (Figma `VariableBindableTextField`). */
+export const TEXT_STYLE_BINDABLE_FIELDS = [
+  "fontFamily",
+  "fontSize",
+  "fontStyle",
+  "fontWeight",
+  "letterSpacing",
+  "lineHeight",
+  "paragraphSpacing",
+  "paragraphIndent",
+] as const;
+
+export const createTextStyleInput = z.object({
+  name: z.string().trim().min(1).describe("Style name, e.g. 'H1', 'Body', 'Caption'"),
+  fontFamily: z.string().trim().min(1).describe("Font family, e.g. 'Inter'"),
+  fontStyle: z
+    .string()
+    .trim()
+    .min(1)
+    .describe(
+      "Font style/weight name as Figma names it for that family, e.g. 'Regular', 'Bold', 'Semi Bold', 'Italic'. Validated at run time by figma.loadFontAsync."
+    ),
+  fontSize: z.number().min(1).describe("Font size in pixels"),
+  lineHeight: z
+    .union([
+      z.object({
+        value: z.number(),
+        unit: z.enum(["PIXELS", "PERCENT"]),
+      }),
+      z.object({
+        unit: z.literal("AUTO"),
+      }),
+    ])
+    .optional()
+    .describe(
+      "Line height with an explicit Figma unit. Omit for Figma default. Use {unit:'AUTO'} for auto."
+    ),
+  letterSpacing: z
+    .object({
+      value: z.number(),
+      unit: z.enum(["PIXELS", "PERCENT"]),
+    })
+    .optional()
+    .describe("Letter spacing with unit. Omit for Figma default. PERCENT = em-based."),
+  textDecoration: z
+    .enum(["NONE", "UNDERLINE", "STRIKETHROUGH"])
+    .optional()
+    .describe("Text decoration"),
+  textCase: z
+    .enum(["ORIGINAL", "UPPER", "LOWER", "TITLE", "SMALL_CAPS", "SMALL_CAPS_FORCED"])
+    .optional()
+    .describe("Text case transform"),
+  paragraphSpacing: z.number().optional().describe("Paragraph spacing in pixels"),
+  paragraphIndent: z.number().optional().describe("Paragraph indent in pixels"),
+  variableBindings: z
+    .record(z.enum(TEXT_STYLE_BINDABLE_FIELDS), z.string().trim().min(1))
+    .optional()
+    .describe(
+      "Map of text field → variable ID to bind to this style's properties (the lightning bolt in Figma's Edit text style modal)."
+    ),
+  fileKey: fileKeyField,
+});
+
 export const createFrameInput = z.object({
   name: z.string().optional().describe("Optional frame name"),
   parentId: createFigmaNodeIdSchema()
@@ -829,6 +892,8 @@ export const toolInputSchemas = {
 
   delete_variable_collection: deleteVariableCollectionInput,
 
+  create_text_style: createTextStyleInput,
+
   create_frame: createFrameInput.refine(
     (value) => value.fillOpacity === undefined || value.fillHex !== undefined,
     "fillHex is required when fillOpacity is provided"
@@ -1061,6 +1126,7 @@ export const rpcToArgs: Record<
   update_variable_values: (_nodeIds, params) => ({ ...params }),
   delete_variables: (_nodeIds, params) => ({ ...params }),
   delete_variable_collection: (_nodeIds, params) => ({ ...params }),
+  create_text_style: (_nodeIds, params) => ({ ...params }),
   create_frame: (_nodeIds, params) => ({ ...params }),
   create_text: (_nodeIds, params) => ({ ...params }),
   create_shape: (_nodeIds, params) => ({ ...params }),
