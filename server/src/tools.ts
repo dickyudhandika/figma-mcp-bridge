@@ -9,6 +9,7 @@ import {
   createFrameInput,
   createImageInput,
   createPageInput,
+  createTextStyleInput,
   createVariableCollectionInput,
   createVariablesInput,
   setBoundVariableInput,
@@ -414,6 +415,20 @@ export function registerTools(server: McpServer, node: Node, port: number): void
       const { fileKey, ...params } = parsed.data;
       return renderResponse(() =>
         node.sendWithParams("delete_variable_collection", undefined, params, fileKey)
+      );
+    }
+  );
+
+  server.tool(
+    "create_text_style",
+    "Create a named Figma text style (e.g. 'H1', 'Body') with font, size, line height, letter spacing, and optional variable bindings. Returns the style ID. Bind variables to a style's own properties via `variableBindings` (the lightning bolt in Figma's Edit text style modal). lineHeight/letterSpacing take `{value, unit}` objects, not bare numbers. When multiple files are connected, specify fileKey.",
+    createTextStyleInput.shape,
+    async (args): Promise<ToolResult> => {
+      const parsed = parseToolInput(toolInputSchemas.create_text_style, args);
+      if (!parsed.success) return parsed.error;
+      const { fileKey, ...params } = parsed.data;
+      return renderResponse(() =>
+        node.sendWithParams("create_text_style", undefined, params, fileKey)
       );
     }
   );
