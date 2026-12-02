@@ -1,6 +1,11 @@
 import { serializeNode } from "./serializer";
 import { addLayersToFrame } from "../html-figma/figma";
-import { parseHexColor, toVariableValue, type VariableResolvedType } from "./variables";
+import {
+  parseHexColor,
+  toVariableValue,
+  buildEffect,
+  type VariableResolvedType,
+} from "./variables";
 
 type RequestType =
   | "get_document"
@@ -28,6 +33,9 @@ type RequestType =
   | "delete_variables"
   | "delete_variable_collection"
   | "create_text_style"
+  | "create_effect_style"
+  | "set_effect_style"
+  | "delete_effect_style"
   | "create_frame"
   | "create_text"
   | "create_shape"
@@ -946,44 +954,9 @@ const handleRequest = async (request: ServerRequest): Promise<PluginResponse> =>
           throw new Error("effects must be an array (pass [] to clear)");
         }
 
-        const built = (params.effects as Array<Record<string, unknown>>).map((raw, i): Effect => {
-          const type = raw.type;
-          if (type === "DROP_SHADOW" || type === "INNER_SHADOW") {
-            if (typeof raw.color !== "string") {
-              throw new Error(`effects[${i}].color must be a hex string`);
-            }
-            const offset = raw.offset as { x?: unknown; y?: unknown } | undefined;
-            if (!offset || typeof offset.x !== "number" || typeof offset.y !== "number") {
-              throw new Error(`effects[${i}].offset must be {x,y} numbers`);
-            }
-            if (typeof raw.radius !== "number") {
-              throw new Error(`effects[${i}].radius must be a number`);
-            }
-            const rgb = parseHexColor(raw.color);
-            const alpha = typeof raw.opacity === "number" ? raw.opacity : 1;
-            return {
-              type,
-              color: { r: rgb.r, g: rgb.g, b: rgb.b, a: alpha },
-              offset: { x: offset.x, y: offset.y },
-              radius: raw.radius,
-              spread: typeof raw.spread === "number" ? raw.spread : 0,
-              visible: raw.visible === undefined ? true : Boolean(raw.visible),
-              blendMode:
-                typeof raw.blendMode === "string" ? (raw.blendMode as BlendMode) : "NORMAL",
-            };
-          }
-          if (type === "LAYER_BLUR" || type === "BACKGROUND_BLUR") {
-            if (typeof raw.radius !== "number") {
-              throw new Error(`effects[${i}].radius must be a number`);
-            }
-            return {
-              type,
-              radius: raw.radius,
-              visible: raw.visible === undefined ? true : Boolean(raw.visible),
-            } as Effect;
-          }
-          throw new Error(`Unsupported effect type at effects[${i}]: ${String(type)}`);
-        });
+        const built = (params.effects as Array<Record<string, unknown>>).map((raw, i): Effect =>
+          buildEffect(raw, `effects[${i}]`)
+        );
 
         (node as BlendMixin & { effects: ReadonlyArray<Effect> }).effects = built;
 
@@ -1638,6 +1611,160 @@ const handleRequest = async (request: ServerRequest): Promise<PluginResponse> =>
             boundVariables: saved.boundVariables
               ? JSON.parse(JSON.stringify(saved.boundVariables))
               : null,
+          },
+        };
+      }
+      case "create_effect_style": {
+        const params = request.params ?? {};
+        if (typeof params.name !== "string" || params.name.trim() === "") {
+          throw new Error("name is required for create_effect_style");
+        }
+        if (!Array.isArray(params.effects) || params.effects.length === 0) {
+          throw new Error("effects must be a non-empty array for create_effect_style");
+        }
+
+        const rawEffects = params.effects as Array<Record<string, unknown>>;
+
+        // Validate every effect and resolve every variable BEFORE creating the style, so a
+        // rejected call cannot leave an orphan style behind. Styles have no delete path in a
+        // caller's hands otherwise, and createEffectStyle() would already have mutated the file.
+        const built = rawEffects.map((raw, i) => {
+          const effect = buildEffect(raw, `effects[${i}]`);
+          const bindings = raw.variableBindings as Record<string, string> | undefined;
+          const fields: Array<{ field: VariableBindableEffectField; variableId: string }> = [];
+          if (bindings && typeof bindings === "object") {
+            for (const [field, variableId] of Object.entries(bindings)) {
+              if (typeof variableId !== "string" || variableId.trim() === "") {
+                throw new Error(`effects[${i}].variableBindings.${field} must be a non-empty ID`);
+              }
+              fields.push({ field: field as VariableBindableEffectField, variableId });
+            }
+          }
+          return { effect, fields };
+        });
+
+        const resolved = await Promise.all(
+          built.map(async (entry) => {
+            const variables = await Promise.all(
+              entry.fields.map(async ({ field, variableId }) => {
+                // Under `documentAccess: "dynamic-page"` the variable OBJECT is required;
+                // passing an ID string throws.
+                const variable = await figma.variables.getVariableByIdAsync(variableId);
+                if (!variable) {
+                  throw new Error(`Variable not found: ${variableId}`);
+                }
+                return { field, variable };
+              })
+            );
+            return { effect: entry.effect, variables };
+          })
+        );
+
+        const style = figma.createEffectStyle();
+        style.name = params.name;
+
+        // Binding is per effect: `EffectStyle` exposes no setBoundVariable, so each effect is
+        // copied through setBoundVariableForEffect and the bound list assigned to the style.
+        style.effects = resolved.map(({ effect, variables }) => {
+          let current = effect;
+          for (const { field, variable } of variables) {
+            current = figma.variables.setBoundVariableForEffect(current, field, variable);
+          }
+          return current;
+        });
+
+        // Re-read out of the document, so the response proves the effects and bindings landed
+        // rather than only echoing the request.
+        const reread = await figma.getStyleByIdAsync(style.id);
+        const saved = reread && reread.type === "EFFECT" ? (reread as EffectStyle) : style;
+
+        return {
+          type: request.type,
+          requestId: request.requestId,
+          data: {
+            id: saved.id,
+            name: saved.name,
+            effects: JSON.parse(JSON.stringify(saved.effects)),
+            boundVariables: saved.boundVariables
+              ? JSON.parse(JSON.stringify(saved.boundVariables))
+              : null,
+          },
+        };
+      }
+      case "set_effect_style": {
+        const nodeId = request.nodeIds && request.nodeIds[0];
+        if (!nodeId) {
+          throw new Error("nodeIds is required for set_effect_style");
+        }
+
+        const params = request.params ?? {};
+        // An empty styleId DETACHES: Figma's setEffectStyleIdAsync("") clears the link.
+        const styleId = typeof params.styleId === "string" ? params.styleId.trim() : "";
+
+        const node = await getSceneNodeById(nodeId);
+        if (!("setEffectStyleIdAsync" in node)) {
+          throw new Error(`Node does not support effect styles: ${node.id}`);
+        }
+
+        if (styleId) {
+          const style = await figma.getStyleByIdAsync(styleId);
+          if (!style) {
+            throw new Error(`Style not found: ${styleId}`);
+          }
+          if (style.type !== "EFFECT") {
+            throw new Error(`Style is not an effect style (type ${style.type}): ${styleId}`);
+          }
+        }
+
+        await (node as BlendMixin).setEffectStyleIdAsync(styleId);
+
+        // Re-read the node: `effectStyleId` is not part of the serializer, so the applied
+        // style has to be read here to be provable.
+        const reread = await figma.getNodeByIdAsync(node.id);
+        const appliedStyleId =
+          reread && "effectStyleId" in reread ? (reread as BlendMixin).effectStyleId : null;
+
+        return {
+          type: request.type,
+          requestId: request.requestId,
+          data: {
+            nodeId: node.id,
+            nodeName: node.name,
+            styleId: styleId || null,
+            detached: styleId === "",
+            effectStyleId: appliedStyleId,
+          },
+        };
+      }
+      case "delete_effect_style": {
+        const params = request.params ?? {};
+        const styleId = typeof params.styleId === "string" ? params.styleId.trim() : "";
+        if (!styleId) {
+          throw new Error("styleId is required for delete_effect_style");
+        }
+
+        const style = await figma.getStyleByIdAsync(styleId);
+        if (!style) {
+          throw new Error(`Style not found: ${styleId}`);
+        }
+        if (style.type !== "EFFECT") {
+          throw new Error(`Style is not an effect style (type ${style.type}): ${styleId}`);
+        }
+
+        const name = style.name;
+        style.remove();
+
+        // Prove the removal from a separate read rather than trusting remove() not to throw.
+        const after = await figma.getStyleByIdAsync(styleId);
+
+        return {
+          type: request.type,
+          requestId: request.requestId,
+          data: {
+            styleId,
+            styleName: name,
+            deleted: !after,
+            stillPresent: Boolean(after),
           },
         };
       }

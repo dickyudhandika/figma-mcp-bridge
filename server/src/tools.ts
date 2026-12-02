@@ -10,6 +10,9 @@ import {
   createImageInput,
   createPageInput,
   createTextStyleInput,
+  createEffectStyleInput,
+  setEffectStyleInput,
+  deleteEffectStyleInput,
   createVariableCollectionInput,
   createVariablesInput,
   setBoundVariableInput,
@@ -429,6 +432,48 @@ export function registerTools(server: McpServer, node: Node, port: number): void
       const { fileKey, ...params } = parsed.data;
       return renderResponse(() =>
         node.sendWithParams("create_text_style", undefined, params, fileKey)
+      );
+    }
+  );
+
+  server.tool(
+    "create_effect_style",
+    "Create a named Figma effect style (e.g. 'effect/card-shadow') from a list of effects — drop/inner shadows and layer/background blurs. Returns the style ID. Each effect takes the same entry shape as `set_effects` plus an optional nested `variableBindings` map ({color|radius|spread|offsetX|offsetY: variableId}) bound onto THAT effect — Figma binds effect variables per effect, not per style. Use `set_effect_style` to apply the style to a node. When multiple files are connected, specify fileKey.",
+    createEffectStyleInput.shape,
+    async (args): Promise<ToolResult> => {
+      const parsed = parseToolInput(toolInputSchemas.create_effect_style, args);
+      if (!parsed.success) return parsed.error;
+      const { fileKey, ...params } = parsed.data;
+      return renderResponse(() =>
+        node.sendWithParams("create_effect_style", undefined, params, fileKey)
+      );
+    }
+  );
+
+  server.tool(
+    "set_effect_style",
+    "Apply an effect style to a node, or detach it. Pass the `styleId` from create_effect_style or get_styles; pass '' to DETACH the node from its effect style (the node keeps its last resolved effects as literals). The node must support effects. When multiple files are connected, specify fileKey.",
+    setEffectStyleInput.shape,
+    async (args): Promise<ToolResult> => {
+      const parsed = parseToolInput(toolInputSchemas.set_effect_style, args);
+      if (!parsed.success) return parsed.error;
+      const { fileKey, ...params } = parsed.data;
+      return renderResponse(() =>
+        node.sendWithParams("set_effect_style", undefined, params, fileKey)
+      );
+    }
+  );
+
+  server.tool(
+    "delete_effect_style",
+    "Delete a local effect style by ID. `delete_nodes` cannot remove a style (a style is not a node). Fails if the style ID is unknown or is not an effect style. When multiple files are connected, specify fileKey.",
+    deleteEffectStyleInput.shape,
+    async (args): Promise<ToolResult> => {
+      const parsed = parseToolInput(toolInputSchemas.delete_effect_style, args);
+      if (!parsed.success) return parsed.error;
+      const { fileKey, ...params } = parsed.data;
+      return renderResponse(() =>
+        node.sendWithParams("delete_effect_style", undefined, params, fileKey)
       );
     }
   );

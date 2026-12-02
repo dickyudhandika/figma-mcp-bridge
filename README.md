@@ -110,6 +110,9 @@ If you want to know more about how it works, read the [How it works](#how-it-wor
 | `delete_variables`             | Delete variables by ID (batch, per-variable results; unknown IDs report errors)                                                                                                                                                                                                                     |
 | `delete_variable_collection`   | Delete a collection and all of its variables in one call                                                                                                                                                                                                                                            |
 | `create_text_style`            | Create a named text style (e.g. 'H1', 'Body') with font, size, line height, letter spacing, and optional variable bindings                                                                                                                                                                          |
+| `create_effect_style`          | Create a named effect style (e.g. 'effect/card-shadow') from drop/inner shadows and blurs, with per-effect variable bindings                                                                                                                                                                        |
+| `set_effect_style`             | Apply an effect style to a node, or detach it (pass `styleId: ''`)                                                                                                                                                                                                                                  |
+| `delete_effect_style`          | Delete a local effect style by ID (`delete_nodes` cannot remove a style — a style is not a node)                                                                                                                                                                                                    |
 
 All tools accept an optional `fileKey` parameter when multiple Figma files are connected. Use `list_files` to discover connected files and their keys.
 
@@ -128,7 +131,7 @@ All tools accept an optional `fileKey` parameter when multiple Figma files are c
 
 With the current write surface, an agent can build a basic slide deck in a new empty Figma file: create slide frames, style titles and body copy, lay out rectangles/ellipses/lines for cards and dividers, duplicate slide templates, reparent content into the right frame, and adjust common geometry/visual properties — including solid/gradient paints, shadows and blurs, stroke geometry, and auto-layout configuration.
 
-The current version is intentionally limited — no components/instances, no paint/effect style authoring (text style authoring is supported via `create_text_style`), no per-segment text styling, and no vector boolean operations yet.
+The current version is intentionally limited — no components/instances, no paint style authoring (text and effect style authoring are supported via `create_text_style` / `create_effect_style`), no per-segment text styling, and no vector boolean operations yet.
 
 Design-token variables can be authored: create a collection with `create_variable_collection`, add tokens in one batch with `create_variables` (COLOR accepts a hex string), then bind them to nodes with `set_bound_variable`. Multi-mode collections are not supported yet — the collection's default mode is used.
 
@@ -137,6 +140,14 @@ Tokens can also be maintained after creation: update values with `update_variabl
 > **Text-field bindings:** `fontFamily`/`fontSize`/`fontStyle`/`fontWeight` bind faithfully as STRING/FLOAT variables. `lineHeight` and `letterSpacing` have units in Figma (`PIXELS`/`PERCENT`) but variables are bare numbers — a FLOAT variable binds as **pixels**, not percent. Convert `lineHeight: 1.5` (1.5×) to `150` (percent) or `24` (pixels at 16px font) before creating the variable. This is a Figma platform limitation, not a bridge defect.
 
 > **Text style authoring:** `create_text_style` creates a named Figma text style with font, size, line height, letter spacing, and other properties. Its `lineHeight`/`letterSpacing` take `{value, unit}` objects (or `{unit:'AUTO'}` for line height), not bare numbers — Figma stores units there, unlike the per-field `lineHeightPx`/`letterSpacingPx` on `set_text_properties`. Pass `variableBindings` (`{field: variableId}`) to bind variables to the style's own properties — the style then resolves those properties from the variables. Use `get_styles` to list existing styles and their IDs; applying a style to a text node (`setTextStyleIdAsync`) is not exposed yet.
+
+> **Effect style authoring:** `create_effect_style` stores a named effect style; `set_effect_style` applies it to a node (`styleId: ''` detaches); `delete_effect_style` removes one. Each entry in `effects` takes the same shape as `set_effects` — `{type, color, offset, radius, spread, blendMode, visible}` for shadows, `{type, radius}` for blurs — plus an optional **nested** `variableBindings` map.
+>
+> The nesting is not cosmetic: Figma binds effect variables **per effect**, not per style. `EffectStyle` has no `setBoundVariable` (unlike `TextStyle`), so bindings are applied with `setBoundVariableForEffect(effect, field, variable)` on each effect object and surface as `style.boundVariables.effects` — an **array** of aliases, one per bound field. This is why `create_effect_style` looks different from `create_text_style`, which binds at style level.
+>
+> Bindable effect fields are `color`, `radius`, `spread`, `offsetX`, `offsetY`. `color`/`spread`/`offsetX`/`offsetY` require a shadow effect; `radius` works on shadows and blurs. A shadow-only field on a blur is rejected at the schema.
+>
+> `showShadowBehindNode` (Figma's "Show behind transparent areas", `DROP_SHADOW` only, default `false`) is accepted on both `set_effects` and `create_effect_style`. Turn it on for shadows authored on frames whose fill lives on a child — with it off, the shadow follows the node's opaque geometry rather than its bounds.
 
 ## Local development
 

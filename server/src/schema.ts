@@ -193,6 +193,12 @@ const shadowEffect = z.object({
     ),
   blendMode: blendMode.optional().describe("Default NORMAL"),
   visible: z.boolean().optional().describe("Default true"),
+  showShadowBehindNode: z
+    .boolean()
+    .optional()
+    .describe(
+      "DROP_SHADOW only. True draws the shadow behind transparent areas as well (Figma's 'Show behind transparent areas'). Default false: the shadow follows the node's opaque geometry."
+    ),
 });
 
 const blurEffect = z.object({
@@ -223,6 +229,12 @@ const effectInput = z.object({
     ),
   blendMode: blendMode.optional().describe("Default NORMAL"),
   visible: z.boolean().optional().describe("Default true"),
+  showShadowBehindNode: z
+    .boolean()
+    .optional()
+    .describe(
+      "DROP_SHADOW only. True draws the shadow behind transparent areas as well (Figma's 'Show behind transparent areas'). Default false: the shadow follows the node's opaque geometry."
+    ),
 });
 
 const effectRuntimeSchema = z.discriminatedUnion("type", [shadowEffect, blurEffect]);
@@ -522,6 +534,98 @@ export const createTextStyleInput = z.object({
     .optional()
     .describe(
       "Map of text field → variable ID to bind to this style's properties (the lightning bolt in Figma's Edit text style modal)."
+    ),
+  fileKey: fileKeyField,
+});
+
+/**
+ * The fields an individual effect can bind variables to (Figma `VariableBindableEffectField`).
+ *
+ * Bindings live on the effect object, not on the EffectStyle: `EffectStyle` exposes no
+ * `setBoundVariable`, and `figma.variables.setBoundVariableForEffect(effect, field, variable)`
+ * returns a copy that is then assigned back through `style.effects`. `color` applies to shadows
+ * only; `radius` applies to both shadows and blurs.
+ */
+export const EFFECT_BINDABLE_FIELDS = ["color", "radius", "spread", "offsetX", "offsetY"] as const;
+
+/**
+ * An effect as authored on an effect style. Mirrors `set_effects`' entry shape, plus a nested
+ * `variableBindings` map, so a payload can move between the two tools unchanged.
+ */
+export const effectStyleEffect = effectInput.extend({
+  variableBindings: z
+    .record(z.enum(EFFECT_BINDABLE_FIELDS), z.string().trim().min(1))
+    .optional()
+    .describe(
+      "Map of effect field → variable ID, bound onto THIS effect. `color`/`spread`/`offsetX`/`offsetY` need a shadow; `radius` also works on a blur."
+    ),
+});
+
+const effectStyleEffects = z
+  .array(effectStyleEffect)
+  .min(1)
+  .superRefine((effects, ctx) => {
+    effects.forEach((effect, index) => {
+      const isShadow = effect.type === "DROP_SHADOW" || effect.type === "INNER_SHADOW";
+
+      // Checked before the bindings early-return below: an effect with no variableBindings
+      // must still be rejected when showShadowBehindNode is misapplied.
+      if (typeof effect.showShadowBehindNode === "boolean" && effect.type !== "DROP_SHADOW") {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: [index, "showShadowBehindNode"],
+          message: `showShadowBehindNode is only valid on DROP_SHADOW, received: ${effect.type}`,
+        });
+      }
+
+      const bindings = effect.variableBindings;
+      if (!bindings) return;
+
+      for (const field of Object.keys(bindings)) {
+        const fieldAllowed = isShadow || field === "radius";
+        if (!fieldAllowed) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: [index, "variableBindings", field],
+            message: `'${field}' can only be bound on a shadow effect, received: ${effect.type}`,
+          });
+        }
+      }
+    });
+  });
+
+export const createEffectStyleInput = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(1)
+    .describe("Style name. Use the DS path convention, e.g. 'effect/card-shadow'"),
+  effects: effectStyleEffects.describe(
+    "Effects the style stores. Same entry shape as set_effects, plus an optional nested variableBindings map per effect."
+  ),
+  fileKey: fileKeyField,
+});
+
+/**
+ * Applies an effect style to a node, or detaches it. `styleId: ""` detaches — Figma's
+ * `setEffectStyleIdAsync("")` clears the link, matching `set_solid_fill`'s clear semantics.
+ */
+export const setEffectStyleInput = z.object({
+  nodeId: createFigmaNodeIdSchema().describe("The node ID to link the effect style to"),
+  styleId: z
+    .string()
+    .trim()
+    .describe("Effect style ID from create_effect_style or get_styles. Pass '' to DETACH."),
+  fileKey: fileKeyField,
+});
+
+export const deleteEffectStyleInput = z.object({
+  styleId: z
+    .string()
+    .trim()
+    .min(1)
+    .describe(
+      "Effect style ID to delete. `delete_nodes` cannot remove a style — it is not a node."
     ),
   fileKey: fileKeyField,
 });
@@ -894,6 +998,12 @@ export const toolInputSchemas = {
 
   create_text_style: createTextStyleInput,
 
+  create_effect_style: createEffectStyleInput,
+
+  set_effect_style: setEffectStyleInput,
+
+  delete_effect_style: deleteEffectStyleInput,
+
   create_frame: createFrameInput.refine(
     (value) => value.fillOpacity === undefined || value.fillHex !== undefined,
     "fillHex is required when fillOpacity is provided"
@@ -1127,6 +1237,9 @@ export const rpcToArgs: Record<
   delete_variables: (_nodeIds, params) => ({ ...params }),
   delete_variable_collection: (_nodeIds, params) => ({ ...params }),
   create_text_style: (_nodeIds, params) => ({ ...params }),
+  create_effect_style: (_nodeIds, params) => ({ ...params }),
+  set_effect_style: (nodeIds, params) => ({ ...params, nodeId: nodeIds?.[0] }),
+  delete_effect_style: (_nodeIds, params) => ({ ...params }),
   create_frame: (_nodeIds, params) => ({ ...params }),
   create_text: (_nodeIds, params) => ({ ...params }),
   create_shape: (_nodeIds, params) => ({ ...params }),

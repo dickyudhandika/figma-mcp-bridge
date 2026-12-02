@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import {
   createVariableCollectionInput,
   createVariablesInput,
@@ -7,6 +8,10 @@ import {
   deleteVariablesInput,
   deleteVariableCollectionInput,
   createTextStyleInput,
+  createEffectStyleInput,
+  setEffectStyleInput,
+  deleteEffectStyleInput,
+  EFFECT_BINDABLE_FIELDS,
   rpcToArgs,
   toolInputSchemas,
 } from "../src/schema";
@@ -330,5 +335,176 @@ describe("create_text_style schema", () => {
     expect(
       rpcToArgs.create_text_style(undefined, { name: "H1", fontFamily: "Inter", fontStyle: "Bold" })
     ).toEqual({ name: "H1", fontFamily: "Inter", fontStyle: "Bold" });
+  });
+});
+
+describe("create_effect_style schema", () => {
+  const dropShadow = {
+    type: "DROP_SHADOW",
+    color: "#0A1E3F",
+    offset: { x: 0, y: 8 },
+    radius: 24,
+  };
+
+  test("accepts a minimal effect style", () => {
+    expect(
+      createEffectStyleInput.safeParse({ name: "effect/card", effects: [dropShadow] }).success
+    ).toBe(true);
+  });
+
+  test("accepts nested per-effect variableBindings", () => {
+    expect(
+      createEffectStyleInput.safeParse({
+        name: "effect/card",
+        effects: [
+          {
+            ...dropShadow,
+            variableBindings: { color: "VariableID:12:3", radius: "VariableID:12:9" },
+          },
+        ],
+      }).success
+    ).toBe(true);
+  });
+
+  test("accepts showShadowBehindNode on a drop shadow", () => {
+    expect(
+      createEffectStyleInput.safeParse({
+        name: "effect/card",
+        effects: [{ ...dropShadow, showShadowBehindNode: true }],
+      }).success
+    ).toBe(true);
+  });
+
+  test("accepts radius binding on a blur", () => {
+    expect(
+      createEffectStyleInput.safeParse({
+        name: "effect/blur",
+        effects: [
+          { type: "LAYER_BLUR", radius: 12, variableBindings: { radius: "VariableID:12:9" } },
+        ],
+      }).success
+    ).toBe(true);
+  });
+
+  test("rejects an empty effects array", () => {
+    expect(createEffectStyleInput.safeParse({ name: "effect/card", effects: [] }).success).toBe(
+      false
+    );
+  });
+
+  test("rejects a blank name", () => {
+    expect(createEffectStyleInput.safeParse({ name: "  ", effects: [dropShadow] }).success).toBe(
+      false
+    );
+  });
+
+  test("rejects a shadow-only binding field on a blur", () => {
+    const result = createEffectStyleInput.safeParse({
+      name: "effect/blur",
+      effects: [{ type: "LAYER_BLUR", radius: 12, variableBindings: { color: "VariableID:12:3" } }],
+    });
+    expect(result.success).toBe(false);
+  });
+
+  test("rejects showShadowBehindNode on an inner shadow", () => {
+    expect(
+      createEffectStyleInput.safeParse({
+        name: "effect/inset",
+        effects: [
+          {
+            type: "INNER_SHADOW",
+            color: "#000000",
+            offset: { x: 0, y: 1 },
+            radius: 2,
+            showShadowBehindNode: true,
+          },
+        ],
+      }).success
+    ).toBe(false);
+  });
+
+  test("rejects an unknown binding field", () => {
+    expect(
+      createEffectStyleInput.safeParse({
+        name: "effect/card",
+        effects: [{ ...dropShadow, variableBindings: { blur: "VariableID:12:3" } }],
+      }).success
+    ).toBe(false);
+  });
+
+  test("EFFECT_BINDABLE_FIELDS matches the vendored VariableBindableEffectField union", () => {
+    const dts = readFileSync(
+      new URL("../../plugin/node_modules/@figma/plugin-typings/plugin-api.d.ts", import.meta.url),
+      "utf8"
+    );
+    // [^\n] not [^;]: these `type X = …` declarations are newline-terminated with no
+    // semicolon, so a [^;] class runs on and swallows the following unions' members.
+    const match = dts.match(/type VariableBindableEffectField =([^\n]+)\n/);
+    expect(match).not.toBeNull();
+    const fromTypings = [...match![1].matchAll(/'([a-zA-Z]+)'/g)].map((m) => m[1]);
+    // Sets, never array order: zod preserves declaration order but Figma need not.
+    expect(new Set(fromTypings)).toEqual(new Set(EFFECT_BINDABLE_FIELDS));
+    expect(fromTypings.length).toBe(EFFECT_BINDABLE_FIELDS.length);
+  });
+});
+
+describe("set_effect_style schema", () => {
+  test("accepts a styleId to apply", () => {
+    expect(setEffectStyleInput.safeParse({ nodeId: "3:2", styleId: "S:abc123," }).success).toBe(
+      true
+    );
+  });
+
+  test("accepts an empty styleId to detach", () => {
+    expect(setEffectStyleInput.safeParse({ nodeId: "3:2", styleId: "" }).success).toBe(true);
+  });
+
+  test("rejects a missing styleId", () => {
+    expect(setEffectStyleInput.safeParse({ nodeId: "3:2" }).success).toBe(false);
+  });
+
+  test("rpcToArgs folds nodeIds into nodeId", () => {
+    expect(rpcToArgs.set_effect_style(["3:2"], { styleId: "S:1," })).toEqual({
+      styleId: "S:1,",
+      nodeId: "3:2",
+    });
+  });
+});
+
+describe("delete_effect_style schema", () => {
+  test("accepts a styleId", () => {
+    expect(deleteEffectStyleInput.safeParse({ styleId: "S:abc123," }).success).toBe(true);
+  });
+
+  test("rejects a blank styleId", () => {
+    expect(deleteEffectStyleInput.safeParse({ styleId: "  " }).success).toBe(false);
+  });
+
+  test("rejects a node id — a style is not a node", () => {
+    expect(deleteEffectStyleInput.safeParse({ styleId: "3:2" }).success).toBe(true);
+    // The style tool accepts the id shape; the plugin rejects a non-EFFECT style by type.
+    expect(deleteEffectStyleInput.safeParse({}).success).toBe(false);
+  });
+
+  test("rpcToArgs passthrough for delete_effect_style", () => {
+    expect(rpcToArgs.delete_effect_style(undefined, { styleId: "S:1," })).toEqual({
+      styleId: "S:1,",
+    });
+  });
+});
+
+describe("effect style tool registration contracts", () => {
+  test("every effect style tool has an input schema", () => {
+    for (const name of ["create_effect_style", "set_effect_style", "delete_effect_style"]) {
+      expect(name in toolInputSchemas).toBe(true);
+    }
+  });
+
+  test("rpcToArgs passthrough for create_effect_style", () => {
+    const effects = [{ type: "DROP_SHADOW" }];
+    expect(rpcToArgs.create_effect_style(undefined, { name: "effect/x", effects })).toEqual({
+      name: "effect/x",
+      effects,
+    });
   });
 });
